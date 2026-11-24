@@ -18,7 +18,7 @@ test('Arena fighter picker follows confirmation policy without starting a fight'
 })
 
 test('achievement confirmation sites use the shared convention and Spooky keeps its already-correct pair', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../commands/Achievements/Achievements.js'), 'utf8')
+  const source = fs.readFileSync(path.join(__dirname, '../services/achievements/presentation.js'), 'utf8')
   assert.match(source, /confirmationButtons\('confirm-delete', 'cancel-delete'\)/)
   assert.match(source, /confirmationButtons\('confirm-achievement', 'cancel-achievement'\)/)
   const { confirmationPayload } = require('../services/spooky/fate-confirmation')

@@ -3,6 +3,7 @@ const fs = require('node:fs/promises')
 
 function badgeSkin(badge) {
   const collection = badge.imageCollection || badge.collectionId || badge.id?.split(':')[0] || ''
+  if (/^winter(?:-|$)/i.test(collection) || /^WINTER_/i.test(badge.imageAsset || '')) return 'Winter'
   if (/^spooky(?:-|$)/i.test(collection) || /^SPOOKY_/i.test(badge.imageAsset || '')) return 'Spooky'
   if (/^(classic|base)$/i.test(collection) || /^AZULIS_BADGE\.png$/i.test(badge.imageAsset || '')) return 'Classic'
   return null

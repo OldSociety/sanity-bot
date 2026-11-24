@@ -3,6 +3,7 @@ const { withBotTests } = require('../../command-channels')
 const { commandEnabled } = require('../../command-environment')
 const { GameError, createStore } = require('./store')
 const { render } = require('./presentation')
+const { createThrowUI } = require('./throw-ui')
 function enabled(environment = process.env.NODE_ENV) {
   return environment === 'development' && config.enabled
 }
@@ -16,6 +17,9 @@ function restriction(interaction, environment = process.env.NODE_ENV) {
 function parseButton(customId, userId) {
   const parts = customId.split(':')
   if (parts[0] !== 'sf' || parts[1] !== userId) throw new GameError('These controls belong to another player.')
+  if (parts[2] === 'pick' && parts.length === 5 && /^[a-f0-9-]{36}$/.test(parts[3]) && /^[1-5]$/.test(parts[4]))
+    return { action: 'resolve-throw', gameId: parts[3], choice: Number(parts[4]) }
+  if (parts[2] === 'throw' && parts.length === 4 && /^[a-f0-9-]{36}$/.test(parts[3])) return { action: 'repeat-throw', gameId: parts[3] }
   if (parts[2] === 'battle' && parts.length === 6 && /^[a-f0-9-]{36}$/.test(parts[3]) && /^\d+$/.test(parts[4]) && ['attack', 'heal', 'retreat'].includes(parts[5]))
     return { action: parts[5], battleId: parts[3], revision: Number(parts[4]) }
   if (parts[2] === 'buy' && parts.length === 4 && config.items.some(item => item.id === parts[3])) return { action: 'buy', itemId: parts[3] }
@@ -24,8 +28,9 @@ function parseButton(customId, userId) {
     return { action: 'leaderboard', metric: parts[3], page: Number(parts[4]) }
   throw new GameError('Invalid Snowball Fight control. Reopen the command.')
 }
-function createHandler({ getStore, authorize = restriction } = {}) {
-  return async function handle(interaction) {
+function createHandler({ getStore, authorize = restriction, clock = Date.now, setTimer, clearTimer, logger = console } = {}) {
+  const ui = createThrowUI({ getStore, now: clock, setTimer, clearTimer, logger })
+  const handle = async function(interaction) {
     const denied = authorize(interaction)
     if (denied) return interaction.reply({ content: denied, ephemeral: true, allowedMentions: { parse: [] } })
     let input
@@ -39,33 +44,50 @@ function createHandler({ getStore, authorize = restriction } = {}) {
           if (value !== null && value !== undefined) input[field] = value
         }
       }
+      if (input.gameId) {
+        input.choiceAt = clock()
+        ui.reserve(interaction.guildId, interaction.user.id, input)
+      }
     } catch (error) {
       return interaction.reply({ content: error instanceof GameError ? error.message : 'Invalid Snowball Fight command.', ephemeral: true, allowedMentions: { parse: [] } })
     }
-    const publicResult = ['throw', 'fight', 'attack', 'heal', 'retreat'].includes(input.action)
+    const publicResult = ['throw', 'repeat-throw', 'resolve-throw', 'fight', 'attack', 'heal', 'retreat'].includes(input.action)
     // Fight controls edit their original public encounter. Inventory/purchases remain private.
-    if (isButton && ['attack', 'heal', 'retreat', 'leaderboard'].includes(input.action)) await interaction.deferUpdate()
-    else await interaction.deferReply({ ephemeral: !publicResult })
-    try {
-      if (['throw', 'gift'].includes(input.action)) {
-        const target = interaction.options.getUser('target', true)
-        if (target.bot || target.id === interaction.user.id) throw new GameError('Choose another participating human member.')
-        const member = interaction.options.getMember?.('target') || await interaction.guild.members.fetch(target.id).catch(() => null)
-        if (!member) throw new GameError('Choose a member of this server.')
-        input.targetId = target.id; input.targetBot = target.bot
+    const acknowledgment = Promise.resolve(isButton && ['attack', 'heal', 'retreat', 'leaderboard', 'repeat-throw', 'resolve-throw'].includes(input.action)
+      ? interaction.deferUpdate() : interaction.deferReply({ ephemeral: !publicResult })).catch(ackError => ({ ackError }))
+    return ui.run(interaction.guildId, interaction.user.id, async () => { let throwDelivery = false; try {
+      const ack = await acknowledgment
+      if (ack?.ackError) throw ack.ackError
+      if (['throw', 'repeat-throw'].includes(input.action)) {
+        const previous = input.action === 'repeat-throw' ? await getStore().throwState(interaction.guildId, interaction.user.id) : null
+        if (input.action === 'repeat-throw' && previous?.id !== input.gameId) throw new GameError('That Throw! button expired. Use /snowball-fight throw.')
+        const target = previous ? { id: previous.targetId, bot: previous.targetBot } : interaction.options.getUser('target', true)
+        const member = interaction.options?.getMember?.('target') || await interaction.guild.members.fetch(target.id).catch(() => null)
+        input.targetId = target.id; input.targetBot = target.bot; input.targetMember = Boolean(member)
       }
       const receipt = await getStore().execute({ ...input, guildId: interaction.guildId, userId: interaction.user.id, interactionId: interaction.id })
+      throwDelivery = Boolean(receipt.game)
       const emojis = Object.fromEntries([...(interaction.guild?.emojis?.cache?.values() || [])].filter(e => e.available !== false).map(e => [e.name, e]))
-      return await interaction.editReply(render(receipt, interaction.user.id, emojis))
+      return await ui.show(interaction, receipt, emojis)
     } catch (error) {
+      if (input.gameId) await ui.restore(interaction.guildId, interaction.user.id, input.gameId).catch(() => {})
       const message = error instanceof GameError ? error.message : 'Snowball Fight could not display this action. Reopen stats or fight to check saved progress before retrying.'
       if (!(error instanceof GameError)) console.error('Snowball Fight unavailable:', error.message)
-      if (interaction.deferred && isButton && ['attack', 'heal', 'retreat', 'leaderboard'].includes(input.action))
+      if (throwDelivery) return interaction.followUp({ content: message, ephemeral: true, allowedMentions: { parse: [] } })
+      if (interaction.deferred && isButton && ['attack', 'heal', 'retreat', 'leaderboard', 'repeat-throw', 'resolve-throw'].includes(input.action))
         return interaction.followUp({ content: message, ephemeral: true, allowedMentions: { parse: [] } })
       return interaction.editReply({ content: message, embeds: [], components: [], allowedMentions: { parse: [] } })
-    }
+    } })
   }
+  handle.start = ui.start
+  handle.stop = ui.stop
+  return handle
 }
 let selected
-const handle = createHandler({ getStore: () => selected ||= createStore({ sequelize: require('../../../config/database/sequelize') }) })
-module.exports = { enabled, restriction, parseButton, createHandler, handle }
+const handle = createHandler({ getStore: () => selected ||= createStore({ sequelize: require('../../../config/database/sequelize'), allowBotTargets: enabled() }) })
+function start(client) {
+  if (!enabled()) return
+  client.once?.('invalidated', handle.stop)
+  return handle.start(client).catch(error => console.error('Snowball throw recovery unavailable:', error.message))
+}
+module.exports = { enabled, restriction, parseButton, createHandler, handle, start }

@@ -1,5 +1,25 @@
 # Snowball Fight
 
+## Current throw loop — November 10
+
+Normal snowballs are unlimited. Collection, normal-ammunition purchases and gifting are retired; daily rewards grant Candy Canes only. Character encounters also no longer consume normal ammunition. The existing inventory columns and ledger history remain stored and are not displayed or converted.
+
+Player-targeted throws use hidden accuracy starting at 60%, losing one percentage point per hit down to 45%, and recovering one point per elapsed minute. Recovery is computed from persisted timestamps, including offline time, without a background resource worker. The footer shows only Candy Canes and an exhaustion face: 🙂, 😶 or 😫, changing at five- and ten-point fatigue thresholds. Misses do not increase fatigue. Statistical lifetime hit accuracy remains a separate leaderboard metric; current chance and recovery formulas are not shown in player messages.
+
+A hit opens five shuffled 1–5 buttons for 1.5 seconds after successful Discord delivery. A timely selection awards `1 + selected number` Candy Canes; timeout awards the base 1. A miss awards 0. Each result includes the target and the amount earned, followed by a blue `Throw!` shortcut for the same target. It expires after 20 seconds and is removed by editing the existing message. The previous PvP cooldown, per-target reward window and daily PvP reward cap are replaced by this loop; one unresolved throw per player prevents overlapping minigames. Channel, guild, owner, target and self-target checks remain enforced.
+
+The finale behavior adapts Arena's Fisher–Yates shuffle, first-click reservation before Discord acknowledgement, serialized edits and timeout resolution. Arena source/mechanics are unchanged. Durable `state.throwGame` and exhaustion timestamps live in the existing player JSON; reward updates, statistics, throw records and interaction receipts remain transactional. The runtime recovers existing controls by persisted channel/message IDs after a restart. No interaction token is stored. Failed or absent delivery leaves the hit safely recoverable for its base reward on subsequent activity; an undelivered prompt expires after 30 seconds. Stale controls cannot extend a deadline or grant another reward.
+
+Participation quests replace collection/gifting objectives while retaining already-claimed quest identifiers. Collection-only achievements are archived, not deleted from ownership history. The old finite-ammunition test source is preserved under `artifacts/snowball-fight-throw-2026-11-10/before-*.test.js`; current timing and reward coverage is in `tests/snowball-fight-throw.test.js`. Earlier studies in `artifacts/snowball-fight/` describe the retired ammunition economy. The updated offline study writes to `artifacts/snowball-fight-unlimited-throws/` when explicitly run; no new character balance study is required for this throw change.
+
+## November 10 simplification
+
+Any first command now creates the player profile and displays it without performing the requested action. `/start` is no longer exposed. Subsequent commands run normally. Development allows bot targets and enrolls them lazily for testing; self-targeting, server membership, cooldowns and reward limits remain enforced.
+
+The compact footer follows the idle presentation: `Available: 10⚪ · 20🍬`. Currency is Candy Canes; existing balances and historical ledger keys are preserved without a database conversion. Collection and equipment reference only the four existing Winter Wars skin assets: Hendrix, Kylax, Azulis and Requia. The first three encounters remain available; Requia's encounter has not been activated. Historical Classic ownership stays stored and does not grant a Winter skin. Existing saved encounters resolve their portrait from the current Winter registry.
+
+The original implementation notes below describe the earlier handoff baseline. This simplification changes onboarding, testing access and presentation only; it does not decide whether to retire or retain the idle game long term.
+
 Development-only replacement on the `snowball-fight` branch. The pre-implementation investigation is [../snowball-fight-audit.md](../snowball-fight-audit.md).
 No live databases, Discord registrations, PM2 processes or production settings are changed by this implementation or its tests.
 

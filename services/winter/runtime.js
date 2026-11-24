@@ -171,7 +171,7 @@ function createHandler({
 const legacyHandle = createHandler();
 const playtest = () => require('./game/interactions');
 const handle = interaction => require('./snowball-fight/runtime').enabled()
-  ? interaction.reply({ content: 'Winter idle controls have been retired. Use /snowball-fight start.', ephemeral: true, allowedMentions: { parse: [] } })
+  ? interaction.reply({ content: 'Winter idle controls have been retired. Use /snowball-fight stats.', ephemeral: true, allowedMentions: { parse: [] } })
   : playtest().enabled() ? playtest().runtime().handle(interaction) : legacyHandle(interaction);
 function startMaintenance(client) {
   if (require('./snowball-fight/runtime').enabled()) return;

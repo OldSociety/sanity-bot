@@ -21,7 +21,7 @@ function encounters(count = 5000) {
     }
     const rate = wins / count
     return { character: character.id, fights: count, wins, winRate: rate, averageRounds: rounds / count,
-      snowballsPerVictoryIncludingLosses: snowballs / wins,
+      throwsPerVictoryIncludingLosses: snowballs / wins,
       expectedButtonsOneAttemptPerDay: rate * R.config.combat.reward,
       expectedAttemptsToBadge: R.config.combat.badgeVictories / rate,
       minimumBadgeDays: R.config.combat.badgeVictories,
@@ -39,11 +39,10 @@ async function economy(kind) {
   }
   try {
     await run('start')
-    if (kind === 'active') for (let i = 0; i < 4; i++) await run('start', { userId: `target-${i}` })
+    for (let i = 0; i < 4; i++) await run('start', { userId: `target-${i}` })
     for (let day = 0; day < 7; day++) {
       now = Date.UTC(2026, 10, 9 + day, 12)
       await run('daily')
-      for (let n = 0; n < (kind === 'active' ? 12 : 2); n++) { await run('collect'); now += 60000 }
       let state = (await run('stats')).player
       // A cosmetic creates an attainable, non-power spending goal for both play styles.
       if (!state.state.snowflake && state.buttons >= 40) await run('buy', { itemId: 'snowflake' })
@@ -52,26 +51,21 @@ async function economy(kind) {
         let fight = await run('fight', { characterId: character.id })
         if (!fight) continue
         while (!fight.battle.outcome) {
-          if (fight.player.snowballs === 0) {
-            await run('buy', { itemId: 'snowballs' })
-            fight = await run('fight')
-            if (fight.player.snowballs === 0) { await run('retreat', { battleId: fight.battle.id, revision: fight.battle.revision }); break }
-          }
           fight = await run('attack', { battleId: fight.battle.id, revision: fight.battle.revision })
           if (!fight) throw Error('Study generated an invalid encounter turn')
         }
       }
-      if (kind === 'active') {
-        for (let n = 0; n < 20; n++) {
-          state = (await run('stats')).player
-          if (!state.snowballs && state.buttons >= 5) await run('buy', { itemId: 'snowballs' })
-          await run('throw', { targetId: `target-${n % 4}` }); now += 10000
+      for (let n = 0; n < (kind === 'active' ? 20 : 2); n++) {
+        const hit = await run('throw', { targetId: 'target-' + (n % 4) })
+        if (hit.game.phase === 'pick') {
+          await run('arm-throw', { gameId: hit.game.id })
+          await run('resolve-throw', { gameId: hit.game.id, choice: 1 + Math.floor(rng() * 5), choiceAt: now })
         }
-        await run('gift', { targetId: 'target-0', amount: 1 })
+        now += kind === 'active' ? 2000 : 60000
       }
       await run('claim')
       state = (await run('stats')).player
-      days.push({ day: day + 1, snowballs: state.snowballs, buttons: state.buttons, wins: state.state.wins,
+      days.push({ day: day + 1, buttons: state.buttons, wins: state.state.wins,
         badges: state.state.badges, hits: state.state.hits, pvpButtons: state.state.pvpRewards,
         achievements: state.state.achievements.length, cosmeticOwned: Boolean(state.state.snowflake) })
     }
@@ -79,18 +73,18 @@ async function economy(kind) {
     const marks = (await db.query('SELECT characterId,marks FROM SnowFightBadgeProgress WHERE userId=\'player\''))[0]
     const balances = (await db.query(`SELECT resource,SUM(delta) AS total FROM SnowFightLedger WHERE userId='player' GROUP BY resource`))[0]
     const final = days.at(-1)
-    if (balances.find(b => b.resource === 'snowballs').total !== final.snowballs || balances.find(b => b.resource === 'buttons').total !== final.buttons) throw Error('Study ledger does not reconcile')
+    if (balances.find(b => b.resource === 'buttons').total !== final.buttons) throw Error('Study ledger does not reconcile')
     return { kind, days, ledger, marks, actionsIncludingReads: actions, capacityStops, rejectedActions: failures }
   } finally { await db.close() }
 }
 async function main() {
-  const sources = ['config/winter/snowball-fight.json', 'services/winter/snowball-fight/rules.js', 'services/winter/snowball-fight/store.js']
+  const sources = ['config/winter/snowball-fight.json', 'services/winter/snowball-fight/rules.js', 'services/winter/snowball-fight/store.js', 'services/winter/snowball-fight/throw-rules.js']
   const report = {
-    assumptions: 'Seeded baseline attacks, no cocoa in balance runs; 5,000 fights per character. Seven-day scenarios are one reproducible sample each, not population estimates. Casual: daily, two collections and one rotating character fight/day; active: daily, twelve collections, three character fights, twenty throws across four enrolled targets and one gift/day. Both buy the cosmetic when affordable and ammunition when needed. No idle accrual. Badge marks require distinct UTC days.',
+    assumptions: 'Seeded baseline attacks, no cocoa in balance runs; 5,000 fights per character. Seven-day scenarios are one reproducible sample each, not population estimates. Casual: daily, two PvP throws one minute apart and one rotating character fight/day; active: daily, three character fights and twenty PvP throws two seconds apart across four enrolled targets. Hits use an immediate uniformly random 1–5 selection; this is a policy assumption, not a human response-time measurement. Both buy the cosmetic when affordable. Normal ammunition has no quantity or cost. No idle accrual. Badge marks require distinct UTC days.',
     sourceHashes: Object.fromEntries(sources.map(file => [file, createHash('sha256').update(fs.readFileSync(path.resolve(__dirname, '../..', file))).digest('hex')])),
     encounters: encounters(), economy: [await economy('casual'), await economy('active')]
   }
-  const out = path.resolve(__dirname, '../../artifacts/snowball-fight')
+  const out = path.resolve(__dirname, '../../artifacts/snowball-fight-unlimited-throws')
   fs.mkdirSync(out, { recursive: true })
   fs.writeFileSync(path.join(out, 'study.json'), JSON.stringify(report, null, 2) + '\n')
   console.log(JSON.stringify({ encounters: report.encounters, economy: report.economy.map(e => ({ kind: e.kind, final: e.days.at(-1), marks: e.marks, capacityStops: e.capacityStops, rejectedActions: e.rejectedActions })) }, null, 2))
