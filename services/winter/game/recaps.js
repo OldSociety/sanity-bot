@@ -8,9 +8,10 @@ const resourceNames = {
   ice: 'Ice balls',
   sweat: 'Sweat',
   buttons: 'Buttons',
-  peppers: 'Peppers'
+  peppers: 'Peppers',
+  yellow: 'Yellow ammunition', diamond: 'Diamond ammunition', necro: 'Necro ammunition', yellowResource: 'Yellow resource', souls: 'Souls'
 };
-const shovelNames = ['Hands', 'Wooden', 'Stone', 'Iron', 'Golden'];
+const shovelNames = ['Hands', 'Wooden', 'Stone', 'Iron', 'Golden', 'Diamond', 'Necro'];
 const time = (ms) => {
   let seconds = Math.floor(Math.max(0, ms) / 1000);
   const days = Math.floor(seconds / 86400);
@@ -42,6 +43,10 @@ const unlocks = [
   ['goldenIdolOwned', 'Golden Idol purchased', 'goldenIdol']
 ];
 const milestoneNames = {
+  ...Object.fromEntries(['golden', 'story', 'full-roster', 'kitchen50', 'kitchen100'].map(id => [id, ({golden:'Golden milestone',story:'Winter War complete','full-roster':'Four-character epilogue',kitchen50:'50 lb donated',kitchen100:'100 lb donated'})[id]])),
+  ...Object.fromEntries(require('../../../config/winter/game/campaign.json').characters.map(p => [`trial-${p.id}`, `${p.name} trial completed — first-win Sweat earned`])),
+  ...Object.fromEntries(Array.from({length:6}, (_,i) => i+5).flatMap(t => [[`purchaseS${t}`,`S${t} purchased`],[`clearS${t}`,`100 S${t} victories`],[`firstWinS${t}`,`First S${t} victory`]])),
+  diamondShovel: 'Diamond shovel acquired', necroShovel: 'Necro shovel acquired',
   nnorahc: "Secret character N'norah'c discovered",
   ...Object.fromEntries(
     Array.from({ length: 7 }, (_, i) => [
@@ -136,7 +141,9 @@ function buildRecap(run, totals, logs, counts, displayName) {
       chapter: baseline.chapter,
       tier: baseline.tier,
       strength: baseline.strength,
-      accuracy: baseline.accuracy
+      accuracy: baseline.accuracy,
+      defense: baseline.defense || 0,
+      special: baseline.special || 0
     },
     inherited,
     timeline: [...timeline.values()].sort((a, b) => a.gameAt - b.gameAt),
@@ -225,7 +232,7 @@ function recapMessage(run) {
     'Progress made',
     `Shovel: **${shovelNames[run.start.tier]} → ${shovelNames[run.tier]}**\nStrength: **${
       run.start.strength
-    } → ${run.strength}** · Accuracy: **${run.start.accuracy} → ${run.accuracy}**\nChapter: **${
+    } → ${run.strength}** · Accuracy: **${run.start.accuracy} → ${run.accuracy}**\nEndurance: **${run.start.defense || 0} → ${run.defense || 0}** · Special: **${run.start.special || 0} → ${run.special || 0}**\nChapter: **${
       run.start.chapter
     } → ${run.chapter}**${run.chapter === 2 ? ' (Chapter 1 complete)' : ''}\n${
       run.end.owned[1]

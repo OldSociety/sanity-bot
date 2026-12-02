@@ -6,6 +6,7 @@
 | [emporium.json](emporium.json) | Button prices and clothing/Fire Flower effects |
 | [snowman-4.json](snowman-4.json) | S3 victories required for S4; S4's price belongs in `balance.json` |
 | [settings.json](settings.json) | Development server, enable flag, processing sizes and diagnostic entry/stop choices |
+| [campaign.json](campaign.json) | Authoritative S5–S10 stats/prices, Diamond/Necro trades, late coats, Yellow/Diamond/Necro recipes, four character trials and supply budgets |
 
 `workerIntervalMs` is a retained historical setting; the current worker uses its existing three-second loop. Do not use that field to tune attack speed. Actual combat cadence belongs in `balance.json`.
 
@@ -19,4 +20,10 @@ The `version` field is an existing saved-state identifier. Old save compatibilit
 
 Balance edits are safe to explore in a fresh diagnostic run after a development reload; old runs stay available for review. Existing player saves use strict compatibility checks, so a changed balance may need an explicit save upgrade before those profiles can continue. That safety check has not been loosened by this cleanup. Do not reset everyone's progress or remove the check to try a number.
 
-The active runtime does not use every experimental field in `balance.json`: null Yellow/Fire candidates and later tiers are placeholders for historical studies, not approved new mechanics. The current Fire Flower uses `emporium.json`. This remaining mixed historical schema is documented rather than silently deleting inputs needed by studies.
+The active runtime does not use every experimental field in `balance.json`. Its S5 placeholder, null Yellow/Fire candidates and historical Emporium sequence are superseded by `campaign.json` and `emporium.json`; `game.js` exports the resolved S1–S10 list. Do not edit historical placeholders to tune the campaign. Fire Flower remains in `emporium.json`; its explicit Fire choice matches `campaign.json`.
+
+Legacy Shop equipment, S3/S4 and Ice unlock still use diamonds. All new Expedition trades and late recipe unlocks spend ordinary snow directly; all ammunition purchases spend snow and any displayed Yellow/Soul ingredients. Avoid converting all savings into diamonds when saving for Expedition.
+
+Training now costs each chosen stat's next level. Endurance opens at STR25, SPC at STR25/ACC25/DEF25. Core formulas retain 0.5% incoming reduction/DEF and use 1% special damage/SPC, both capped at100 levels. Existing verified global-price overpayment can be refunded once from a complete receipt chain; missing history is never guessed.
+
+Use a new output directory for `node scripts/winter/campaign-study.js <directory> 50`. The study freezes its engine/configuration and player policy and never opens a live database. `--resume` only continues an unchanged frozen model and retains completed cohorts.

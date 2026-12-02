@@ -1,0 +1,4 @@
+[
+  { "visits": 8, "training": "balanced", "supply": "off", "collection": false, "manualDuration": "adaptive" },
+  { "visits": 12, "training": "balanced", "supply": "off", "collection": false, "manualDuration": "adaptive" }
+]

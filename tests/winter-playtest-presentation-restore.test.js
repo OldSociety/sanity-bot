@@ -49,7 +49,7 @@ test('restored Gym and combat show current state without legacy queue, accuracy 
   assert(!JSON.stringify(output).includes('Special queue'));
   output = screen({ state: s, action: 'train' }, 'u'); assertArtwork(output, 'gym-badge'); assert.match(output.embeds[0].data.description, /Strength has no effect on specialty weapons/);
   s.strength = 25; s.accuracy = 2; s.ironMaterial = true; M.change(s, 'sweat', 10000, 'fixture');
-  output = screen({ state: s, action: 'train' }, 'u'); assert.equal(output.embeds[0].data.fields[0].value, 'Level 25'); assert(output.components.flatMap(r => r.components).some(b => b.data.label === 'Strength · 28💦'));
+  output = screen({ state: s, action: 'train' }, 'u'); assert.equal(output.embeds[0].data.fields[0].value, 'Level 25'); assert(output.components.flatMap(r => r.components).some(b => b.data.label === 'Strength · 26💦'));
   output = screen({ state: s, action: 'shop' }, 'u'); assert(!JSON.stringify(output).includes('1m❄️'));
   assert(output.embeds[0].data.fields.some(f => f.value === '**1k💎** + Iron material'));
 });

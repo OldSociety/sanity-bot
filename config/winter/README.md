@@ -1,8 +1,7 @@
 # Winter configuration
 
-On the `snowball-fight` branch, edit [snowball-fight.json](snowball-fight.json) for the development replacement.
-It holds collection, PvP, daily, encounter, shop and character settings. See the [replacement guide](../../services/winter/snowball-fight/README.md).
-The folders below preserve the earlier Winter implementation and its studies.
+The development source now selects the idle game. Edit [game/](game/README.md) for its rules and [game/campaign.json](game/campaign.json) for S5–S10, four character trials, late shovels and ammunition.
+[snowball-fight.json](snowball-fight.json) retains the paused alternative's settings with `enabled: false`; its collection, PvP and daily currencies do not enter the idle economy.
 
 | Folder | Purpose |
 |---|---|
@@ -11,6 +10,6 @@ The folders below preserve the earlier Winter implementation and its studies.
 | [studies/](studies/) | Inputs for offline experiments |
 | [legacy/](legacy/) | Older runtime rules retained for production compatibility |
 
-Use `game/` only when investigating the preserved idle game. Historical dated reports and source snapshots are preserved elsewhere.
+Historical dated reports and source snapshots retain their own settings and results.
 
 Player databases stay at `config/dev.sqlite` and `config/prod.sqlite`. Backups stay at `config/backups/`. No databases or credentials were moved.

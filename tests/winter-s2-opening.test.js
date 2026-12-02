@@ -68,7 +68,10 @@ test('historical Iron bookmark keeps provenance and inherits both HP adjustments
   const s = M.fresh('iron');
   assert.equal(bookmark.balanceHash, '79a292d802104b28667dc6ba33f044548c33401f7612a2ff179cf0d114467250');
   assert(Math.abs(s.enemyHp - (bookmark.state.enemyHp - 25 - 33.4)) < 1e-9);
-  assert.deepEqual(s.wallet,bookmark.state.wallet); assert.deepEqual(s.tiers,bookmark.state.tiers);
+  for (const [key,value] of Object.entries(bookmark.state.wallet)) assert.equal(s.wallet[key],value);
+  for (const [key,value] of Object.entries(bookmark.state.tiers)) assert.deepEqual(s.tiers[key],value);
+  for (const type of ['yellow','diamond','necro','yellowResource','souls']) assert.equal(s.wallet[type],0);
+  for (let tier=5;tier<=10;tier++) assert.equal(s.tiers[tier].wins,0);
   assert.equal(s.balanceUpgrades[0].id,'s2-opening-2026-11-01'); M.validate(s);
 });
 

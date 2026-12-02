@@ -254,6 +254,7 @@ test('historical command schema, winter window and bot-tests policy remain intac
       assert.match(restriction(i, environment, Date.parse('2027-01-03T08:00:00Z')), /not currently open/)
     }
   }
+  delete require.cache[require.resolve('../commands/Winter/Snow')]
   const command = require('../commands/Winter/Snow')
   require('../services/command-registry').validateDefinition(command.data.toJSON())
   assert.deepEqual(command.data.toJSON().options.map(o => o.name), ['admin','emporium', 'slots', 'hidden', 'gym', 'kitchen', 'throw', 'help', 'status', 'diamonds', 'shop'])

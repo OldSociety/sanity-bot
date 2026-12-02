@@ -81,8 +81,8 @@ function restore(receipt, userId, output, location) {
   const projection = {
     player: {
       userId,
-      tier: s.tier,
-      shovelTier: s.tier,
+      tier: Math.min(s.tier, 3),
+      shovelTier: Math.min(s.tier, 3),
       snow: s.wallet.snow,
       snowballs: s.wallet.regular,
       diamonds: s.wallet.diamonds
@@ -501,7 +501,7 @@ function restore(receipt, userId, output, location) {
     const equipment = embed.data.fields?.find((f) => f.name === 'Equipment');
     if (equipment)
       equipment.value = `${
-        ['Bare Hands', 'Wooden Shovel', 'Stone Shovel', 'Iron Shovel', 'Golden Shovel'][s.tier]
+        ['Bare Hands', 'Wooden Shovel', 'Stone Shovel', 'Iron Shovel', 'Golden Shovel', 'Diamond Shovel', 'Necro Shovel'][s.tier]
       }\n${M.rate(s)} snow/second`;
   }
   if (view === 'train') {
@@ -532,7 +532,8 @@ function restore(receipt, userId, output, location) {
     embed.setFields(
       { name: 'STR 💪🏽', value: `Level ${s.strength}`, inline: true },
       ...(s.strength >= 25 ? [{ name: 'ACC 🎯', value: `Level ${s.accuracy}`, inline: true }] : []),
-      ...(s.lift50Completed ? [{ name: 'END 🛡️', value: `Level ${s.defense}`, inline: true }] : []),
+      ...(s.strength >= 25 ? [{ name: 'END 🛡️', value: `Level ${s.defense}`, inline: true }] : []),
+      ...(s.strength >= 25 && s.accuracy >= 25 && s.defense >= 25 ? [{ name: 'SPC 💥', value: `Level ${s.special}`, inline: true }] : []),
       ...(output.embeds[0].data.fields || []).filter((f) => f.name === 'Lessons complete')
     );
     original.components = output.components;
@@ -564,7 +565,7 @@ function restore(receipt, userId, output, location) {
           ? ` · ${
               event.fire
                 ? '🔥 Fire Ball'
-                : { regular: '⚪ Regular', red: '🔴 Spicy', ice: '🔵 Ice', brown: '🟤 Brown' }[
+                : { regular: '⚪ Regular', red: '🔴 Spicy', spicy: '🔴 Spicy', fire: '🔥 Fire Ball', ice: '🔵 Ice', brown: '🟤 Brown', yellow: '🟡 Yellow', diamond: '💎 Diamond', necro: '🟣 Necro' }[
                     event.type
                   ]
             }`

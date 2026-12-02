@@ -45,7 +45,7 @@ function createRuntime({
   const isFight = (receipt) =>
     Boolean(
       receipt.state.active &&
-        viewFor(receipt.displayAction || receipt.action) === 'throw' &&
+        ['throw', 'trial'].includes(viewFor(receipt.displayAction || receipt.action)) &&
         (!receipt.run || receipt.run.status === 'active')
     );
   function handle(i) {

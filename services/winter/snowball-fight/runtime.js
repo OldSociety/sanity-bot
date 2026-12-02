@@ -8,7 +8,8 @@ function enabled(environment = process.env.NODE_ENV) {
   return environment === 'development' && config.enabled
 }
 function restriction(interaction, environment = process.env.NODE_ENV) {
-  if (!enabled(environment) || !commandEnabled({ name: 'snowball-fight', environments: ['development'] }, environment)) return 'Snowball Fight is available only in development.'
+  if (environment !== 'development') return 'Snowball Fight is available only in development.'
+  if (!enabled(environment) || !commandEnabled({ name: 'snowball-fight', environments: ['development'] }, environment)) return 'Snowball Fight is paused. Use /snow status for the Winter idle game.'
   if (interaction.guildId !== config.guildId || process.env.GUILDID !== config.guildId || interaction.user.bot) return 'Use Snowball Fight in the configured development server.'
   const channels = withBotTests([process.env.WINTERCHANNELID], { guildId: interaction.guildId, environment })
   if (!channels.includes(interaction.channelId)) return `Use /snowball-fight in ${channels.map(id => `<#${id}>`).join(' or ')}.`

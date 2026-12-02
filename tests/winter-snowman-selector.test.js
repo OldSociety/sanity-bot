@@ -38,6 +38,7 @@ test('opening a selector never resets combat, and selecting an available target 
   const start=await run('throw'),opened=await run('snowmen');assert.deepEqual(opened.state,start.state);assert.equal(viewFor(opened.action),'snowmen');
   const page=await run('snowmen-page',{quantity:'1'});assert.deepEqual(page.state,start.state);assert.equal(page.selectorPage,1);
   const chosen=await run('select-s2');assert.equal(chosen.state.target,2);assert.equal(viewFor(chosen.action),'throw');assert.equal(screen(chosen,'u').embeds[0].data.title,'Snowman 2');
-  const s=M.fresh('s3');s.owned[10]=true;s.tiers[10]={...s.tiers[3]};assert.throws(()=>M.action(s,'select-s10'),/not available/);assert.equal(s.target,3);
+  const s=M.fresh('s3');assert.throws(()=>M.action(s,'select-s10'),/Purchase/);assert.equal(s.target,3);
+  s.owned[10]=true;s.tiers[10]={...s.tiers[3]};M.action(s,'select-s10');assert.equal(s.target,10); // S10 now has defined combat.
   const locked=await run('select-s4');assert.equal(locked.outcome,'rejected');assert.equal(locked.state.target,2);
 });

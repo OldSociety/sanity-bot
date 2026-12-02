@@ -20,6 +20,10 @@ Start with the thing you want to change:
 | Diagnostic recap text | [recaps.js](recaps.js) |
 | Saved player state, transactions and permanent discoveries | [saved-progress.js](saved-progress.js) |
 | Discord interaction handling, live screens and stale buttons | [interactions.js](interactions.js), [buttons.js](buttons.js) |
+| S5–S10 trades, late ammunition, supply plans, four character trials and endings | [campaign.js](campaign.js), [config/winter/game/campaign.json](../../../config/winter/game/campaign.json) |
+| Characters, Supplies, Expedition, trial and finale screens | [campaign-screen.js](campaign-screen.js) |
+| Permanent trial rewards, character claims, badges and verified training refunds | [campaign-persistence.js](campaign-persistence.js) |
+| Durable on-return progress and interrupted-request recovery | [catch-up.js](catch-up.js) |
 
 `game.js` applies the rules. `screens.js` builds controls and basic page data; `screen-style.js` supplies the existing character artwork, dialogue and final layout. The split is explicit because older artwork/presentation is still reused; there is no second current gameplay engine hiding behind the old filename.
 
@@ -27,4 +31,4 @@ Start with the thing you want to change:
 
 Run `npm run test:winter` after changes. Bot processes load code/settings at startup; source edits do not hot-reload the running bot. Use a fresh screen after a separately authorized restart. Production has separate runtime/configuration and must not be assumed to match development.
 
-Unknown future snowmen and Yellow/Necro mechanics remain unimplemented until their values and behavior are supplied. The layout supports growth without making those features usable prematurely.
+The full S1–S10 route, Yellow/Diamond/Necro ammunition and all four Winter characters are now implemented in development source. N'norah'c remains an independent cosmetic discovery with the existing temporary portrait, not an Arena combat kit. The exact completion design is in [the completion plan](../../../docs/winter-idle-completion-plan-2026-11-13.md).

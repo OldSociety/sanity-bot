@@ -20,7 +20,7 @@ test('Gym shows stat levels with cost and native emojis on its buttons', () => {
   const shop = screen({ state: s, action: 'shop' }, 'u'); assert(buttons(shop).some(b => b.data.label === 'Gym')); assert.equal(buttons(shop).at(-1).data.label, 'Refresh');
   s.strength = 25; s.accuracy = 2; out = screen({ state: s, action: 'train' }, 'u');
   assert.equal(out.embeds[0].data.fields[1].name, 'ACC 🎯'); assert.equal(out.embeds[0].data.fields[1].value, 'Level 2');
-  assert(buttons(out).some(b => b.data.label === 'Strength · 28💦')); assert(buttons(out).some(b => b.data.label === 'Accuracy · 28💦' && b.data.emoji.name === '🎯'));
+  assert(buttons(out).some(b => b.data.label === 'Strength · 26💦')); assert(buttons(out).some(b => b.data.label === 'Accuracy · 3💦' && b.data.emoji.name === '🎯'));
 });
 
 test('Kitchen has exactly seven recipe slots, seven white question marks per unknown entry and working ingredient controls', () => {

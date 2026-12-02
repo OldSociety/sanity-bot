@@ -9,10 +9,11 @@ test('Throw keeps green equipment and page links while blue fight selection live
     s.brown={inventory:1,generated:1,spent:0,remainderMs:0,pieces:0,read:0,rng:1};
     for(const resource of ['snow','red','ice'])M.change(s,resource,100,'fixture');
     const before=structuredClone(s),out=screen({state:s,action:'throw'},'u');
-    assert.equal(out.components.length,2);assert.deepEqual(out.components.map(r=>r.components.length),[4,5]);
+    assert.equal(out.components.length,3);assert.deepEqual(out.components.map(r=>r.components.length),[4,4,5]);
     const rows=out.components.map(r=>r.components);
     for(const b of rows[0])assert.equal(b.data.style,b.data.custom_id.includes(`:equip-${equipped}:`)?ButtonStyle.Success:ButtonStyle.Secondary);
-    assert.deepEqual(rows[1].map(b=>b.data.label),['Change Snowman','Shop','Gym','Emporium','Refresh']);
+    assert.deepEqual(rows[1].map(b=>b.data.label),['Expedition','Characters','Supplies','Finale']);
+    assert.deepEqual(rows[2].map(b=>b.data.label),['Change Snowman','Shop','Gym','Emporium','Refresh']);
     assert(!out.components.flatMap(r=>r.components).some(b=>b.data.custom_id.includes(':select-s')));
     const picker=screen({state:s,action:'snowmen'},'u');
     for(const b of picker.components.flatMap(r=>r.components).filter(b=>b.data.custom_id.includes(':select-s')))assert.equal(b.data.style,b.data.custom_id.includes(`:select-s${target}:`)?ButtonStyle.Primary:ButtonStyle.Secondary);

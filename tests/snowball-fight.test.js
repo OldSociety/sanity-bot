@@ -175,6 +175,8 @@ test('additive migration and restarts preserve legacy rows, resources, quests, f
 test('presentation, command schema, control ownership, bot-tests scope and production exclusion', async t => {
   const f = await fixture(t)
   const command = require('../commands/Winter/SnowballFight')
+  const priorEnabled = R.config.enabled; R.config.enabled = true
+  t.after(() => { R.config.enabled = priorEnabled })
   require('../services/command-registry').validateDefinition(command.data.toJSON())
   assert.equal(command.data.toJSON().options.length, 14)
   assert.equal(commandEnabled(command, 'production'), false)
@@ -204,6 +206,9 @@ test('presentation, command schema, control ownership, bot-tests scope and produ
 })
 
 test('retired Winter entry points reject stale buttons and do not start old maintenance', async t => {
+  const config = require('../config/winter/snowball-fight.json'), oldEnabled = config.enabled
+  config.enabled = true
+  t.after(() => { config.enabled = oldEnabled })
   const env = process.env.NODE_ENV
   process.env.NODE_ENV = 'development'
   t.after(() => { if (env === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = env })
@@ -261,12 +266,12 @@ test('defeat cannot grant victory currency, marks or a badge', async t => {
 
 // Retired ammunition/cap coverage is preserved in the pre-change test artifact; current throw coverage: snowball-fight-throw.test.js.
 
-test('offline startup command selection exposes replacement only in development and preserves production definitions', () => {
+test('offline startup command selection restores idle development and preserves production definitions', () => {
   const { offlineDefinitions } = require('../deploy-commands')
   const root = path.resolve(__dirname, '..')
   const development = offlineDefinitions(root, 'development', Date.UTC(2026, 10, 9)).map(c => c.name)
   const production = offlineDefinitions(root, 'production', Date.UTC(2026, 10, 9)).map(c => c.name)
-  assert(development.includes('snowball-fight')); assert(!development.includes('snow'))
+  assert(!development.includes('snowball-fight')); assert(development.includes('snow'))
   assert(!production.includes('snowball-fight'))
   const productionSnow = production.includes('snow')
   assert.equal(productionSnow, commandEnabled({ name: 'snow', environments: ['development', 'production'], eventKey: 'winter' }, 'production', Date.UTC(2026, 10, 9)))

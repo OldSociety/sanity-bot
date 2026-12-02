@@ -1,0 +1,40 @@
+{
+  "version": "winter-campaign-2026-11-26-v1",
+  "season": "winter-2026",
+  "shovels": [
+    { "id": "diamond", "tier": 5, "previous": 4, "winsTier": 5, "buttons": 10000, "snow": 250000000, "rate": 7776 },
+    { "id": "necro", "tier": 6, "previous": 5, "winsTier": 7, "buttons": 10000, "snow": 1500000000, "rate": 46656 }
+  ],
+  "coats": [
+    { "id": "expedition", "shovel": 5, "snow": 50000000, "maxHp": 400 },
+    { "id": "graveward", "shovel": 6, "snow": 250000000, "maxHp": 800 }
+  ],
+  "ammo": {
+    "spicy": { "damage": 10, "snow": 1000, "resource": "red", "units": 1 },
+    "fire": { "damage": 50, "snow": 5000, "resource": "red", "units": 5 },
+    "yellow": { "damage": 100, "snow": 3000, "yellowResource": 1, "recipe": 20000000, "shovel": 4 },
+    "diamond": { "damage": 180, "snow": 15000, "yellowResource": 2, "recipe": 75000000, "shovel": 5 },
+    "necro": { "damage": 300, "snow": 50000, "yellowResource": 1, "souls": 1, "recipe": 250000000, "shovel": 6 }
+  },
+  "snowmen": [
+    { "tier": 5, "hp": 900, "damage": 18, "sweat": 5, "snowPrice": 50000000, "ammo": ["yellow", "diamond", "necro"] },
+    { "tier": 6, "hp": 1500, "damage": 24, "sweat": 6, "snowPrice": 100000000, "ammo": ["yellow", "diamond", "necro"] },
+    { "tier": 7, "hp": 2400, "damage": 32, "sweat": 7, "snowPrice": 300000000, "ammo": ["diamond", "necro"] },
+    { "tier": 8, "hp": 3800, "damage": 42, "sweat": 8, "snowPrice": 750000000, "ammo": ["diamond", "necro"] },
+    { "tier": 9, "hp": 6000, "damage": 55, "sweat": 9, "snowPrice": 2000000000, "ammo": ["necro"] },
+    { "tier": 10, "hp": 9500, "damage": 70, "sweat": 10, "snowPrice": 5000000000, "ammo": ["necro"] }
+  ],
+  "characters": [
+    { "id": "hen", "name": "Hendrix", "host": "train", "hp": 1200, "damage": 20, "asset": "WINTER_HENDRIX_BADGE.png" },
+    { "id": "azu", "name": "Azulis", "host": "emporium", "hp": 1600, "damage": 18, "asset": "WINTER_AZULIS_BADGE.png" },
+    { "id": "req", "name": "Requia", "host": "shop", "hp": 3000, "damage": 35, "asset": "WINTER_REQUIA_BADGE.png" },
+    { "id": "kyl", "name": "Kylax", "host": "kitchen", "hp": 6000, "damage": 55, "asset": "WINTER_KYLAX_BADGE.png" }
+  ],
+  "sealButtons": 7000,
+  "trialReward": 100,
+  "yellowIntervalMs": 3000,
+  "soulIntervalMs": 6000,
+  "supplyBatch": 100,
+  "supplyCreditHours": 8,
+  "supplyPlans": { "off": 0, "save": 25, "balanced": 50, "push": 75 }
+}

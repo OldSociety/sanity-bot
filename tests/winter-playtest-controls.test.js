@@ -80,7 +80,7 @@ test('disabled controls cannot be forged; reset IDs fit Discord limits and Cance
   assert(reset.components[0].components.every(b => b.data.custom_id.length <= 100));
   f.state.roughOwned = true; f.state.roughThrows = 3;
   const cancelled = screen({ state: f.state, action: 'recipe-cancel' }, 'u'); assert.equal(cancelled.components.length, 0);
-  f.state.gymEntered = true; f.state.gymUnlocked = true; f.state.strength = 100; f.state.accuracy = 100; f.state.wallet.sweat = 100000;
+  f.state.gymEntered = true; f.state.gymUnlocked = true; f.state.strength = 100; f.state.accuracy = 100; f.state.defense = 100; f.state.special = 100; f.state.wallet.sweat = 100000;
   const gym = screen({ state: f.state, action: 'train' }, 'u');
   assert(gym.components.flatMap(r => r.components).filter(b => b.data.custom_id.includes(':train-')).every(b => b.data.disabled));
 });

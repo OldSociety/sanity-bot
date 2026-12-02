@@ -1,8 +1,8 @@
 # Winter Wars: start here
 
-**Snowball Fight replaces the development idle game on the `snowball-fight` branch.**
+**The idle game is restored as the development source direction. Snowball Fight is paused and its saves are preserved.**
 See [snowball-fight/README.md](snowball-fight/README.md) for commands, rules, verification and activation boundaries.
-The folders described below are preserved historical Winter code. Production routing is unchanged.
+Production routing is unchanged. Source edits require a separately controlled development activation; production reload requires separate human authorization.
 
 The current development game lives in **[game/](game/README.md)**. Its editable numbers live in **[config/winter/game/](../../config/winter/game/README.md)**.
 

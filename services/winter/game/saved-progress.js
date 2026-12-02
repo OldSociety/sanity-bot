@@ -2,6 +2,7 @@ const { Transaction } = require('sequelize');
 const { serialize } = require('../../spooky/economy');
 const { randomBytes, randomUUID } = require('node:crypto');
 const M = require('./game');
+const campaignPersistence = require('./campaign-persistence');
 const { buildRecap } = require('./recaps');
 const { isAdminAction } = require('./admin');
 const { columns: timingColumns, aggregateSql } = require('./response-times');
@@ -52,6 +53,10 @@ function summary(run) {
     ...(s.brown ? { brown: clone(s.brown) } : {}),
     strength: s.strength,
     accuracy: s.accuracy,
+    defense: s.defense || 0,
+    special: s.special || 0,
+    ...(s.campaign ? { campaign: clone(s.campaign) } : {}),
+    ...(s.trial ? { trial: clone(s.trial) } : {}),
     tier: s.tier,
     maxHp: M.maxHp(s),
     jacketOwned: Boolean(s.jacketOwned),
@@ -72,6 +77,8 @@ function createStore({
       initialized = serialize(sequelize, () =>
         sequelize.transaction({ type: Transaction.TYPES.IMMEDIATE }, async (transaction) => {
           const sql = [
+            require('./catch-up').schema,
+            ...campaignPersistence.schema,
             `CREATE TABLE IF NOT EXISTS WinterPlaytestTimings (interactionId TEXT PRIMARY KEY,runId INTEGER NOT NULL REFERENCES WinterPlaytestRuns(id),guildId TEXT NOT NULL,userId TEXT NOT NULL,kind TEXT NOT NULL,action TEXT NOT NULL,outcome TEXT NOT NULL,queueMs REAL NOT NULL,ackMs REAL NOT NULL,engineMs REAL NOT NULL,renderMs REAL NOT NULL,deliveryMs REAL NOT NULL,totalMs REAL NOT NULL)`,
             'CREATE INDEX IF NOT EXISTS WinterPlaytestTimingsRun ON WinterPlaytestTimings(runId,kind,action)',
             'CREATE TABLE IF NOT EXISTS WinterPlaytestProfiles (guildId TEXT NOT NULL,userId TEXT NOT NULL,state TEXT NOT NULL,anchor INTEGER NOT NULL,PRIMARY KEY(guildId,userId))',
@@ -170,7 +177,7 @@ function createStore({
           }
           return cached;
         }
-        const now = clock();
+        const now = input.__requestNow ?? clock();
         if (!Number.isSafeInteger(now) || now < 0) throw Error('Invalid real clock.');
         const session = (
           await query(
@@ -280,9 +287,16 @@ function createStore({
             }
           );
         };
-        const advance = (r) => {
+        const boundedSettle = async (state, target) => {
+          do {
+            M.settle(state, target, { maxEvents: 10000, maxCpuMs: 25 });
+            if (state.now < target) await new Promise((resolve) => setImmediate(resolve));
+          } while (state.now < target);
+        };
+        const advance = async (r) => {
           if (r.status === 'active') {
-            M.settle(r.state, Math.max(r.state.now, (now - r.startedAt) * r.speed));
+            await campaignPersistence.hydrate(r.state, query, identity);
+            await boundedSettle(r.state, Math.max(r.state.now, (now - r.startedAt) * r.speed));
             r.updatedAt = now;
           }
         };
@@ -290,11 +304,12 @@ function createStore({
           const d = diagnostic;
           if (run && resetFromRun) delete run.state.restartToken;
           if (run?.status === 'active') {
-            advance(run);
+            await advance(run);
             finish(run, resetFromRun ? 'reset' : 'superseded');
             await saveRun(run);
           } else if (run && resetFromRun) await saveRun(run);
           s = M.fresh(d.bookmark, seed());
+          await campaignPersistence.hydrate(s, query, identity);
           s.liveRules = true;
           if (d.bookmark === 'chapter0') s.tutorialFlow = 2;
           if (d.bookmark === 'chapter1') {
@@ -378,7 +393,7 @@ function createStore({
             s = profile ? JSON.parse(profile.state) : M.fresh('chapter0', seed());
             s.profileAnchor = profile?.anchor ?? now;
           }
-          before = clone(s);
+          before = clone(input.__offlineBaseline || s);
           if (!input.denied && (!run || run.status === 'active')) {
             s.liveRules = true;
             // Chapter pauses belong to diagnostic runs, including older saves.
@@ -405,11 +420,14 @@ function createStore({
             }
           }
           if (!input.denied) {
-            if (run) advance(run);
+            if (run) await advance(run);
             else {
-              M.settle(s, s.now + Math.max(0, now - s.profileAnchor));
-              s.profileAnchor = now;
+              await campaignPersistence.hydrate(s, query, identity);
+              const through = Math.min(now, Date.parse(require('../../../config/commands/event-commands.json').winter.endsAt));
+              await boundedSettle(s, s.now + Math.max(0, through - s.profileAnchor));
+              s.profileAnchor = Math.max(s.profileAnchor, through);
             }
+            await campaignPersistence.refundTraining(s, query, identity, run?.id ?? null);
           }
           settled = clone(s);
           if (!input.denied) {
@@ -462,6 +480,9 @@ function createStore({
                   const required = tutorial.step(s);
                   if (unavailable(s, input.action))
                     throw Error('You’re not ready for that yet. Continue your current path.');
+                  if (!run && now >= Date.parse(require('../../../config/commands/event-commands.json').winter.endsAt) &&
+                    !['status', 'help', 'finale', 'characters', 'collection', 'hidden', 'expedition', 'supplies', 'shop', 'train', 'gym', 'kitchen', 'throw', 'character-claim', 'character-equip'].includes(input.action))
+                    throw Error('The Winter season has ended. Your saved recap and earned character claims remain available.');
                   if (
                     required &&
                     input.action !== 'hidden' &&
@@ -476,7 +497,9 @@ function createStore({
                       message = 'Complete the current tutorial step before using this control.';
                     }
                   } else {
-                    message = M.action(s, input.action, input.quantity, {
+                    message = !run && now >= Date.parse(require('../../../config/commands/event-commands.json').winter.endsAt) && !['character-claim', 'character-equip'].includes(input.action)
+                      ? 'The Winter season has ended. All eligible progress through the closing time is saved.'
+                      : M.action(s, input.action, input.quantity, {
                       shopCurrency: 'diamonds',
                       diagnostic: Boolean(run && run.status === 'active'),
                       wallNow: now,
@@ -511,6 +534,10 @@ function createStore({
         }
         if (!input.denied && (!run || run.status === 'active' || endedRuns.includes(run)))
           s.tutorialCheckpoint = tutorial.step(s)?.id ?? null;
+        if (!input.denied && (!run || run.status === 'active')) {
+          await campaignPersistence.hydrate(s, query, identity);
+          await campaignPersistence.persist(s, query, identity, now, run?.id ?? null);
+        }
         if (
           !input.denied &&
           outcome === 'ok' &&
@@ -597,6 +624,12 @@ function createStore({
           tutorialView,
           redirected
         };
+        if (!input.denied && !resetFromRun && s.now - before.now >= 300000) {
+          const totals = (state, key) => Object.values(state.tiers).reduce((sum, r) => sum + r[key], 0);
+          response.offline = { elapsedMs: settled.now - before.now, snow: settled.wallet.snow - before.wallet.snow,
+            sweat: settled.wallet.sweat - before.wallet.sweat, buttons: settled.wallet.buttons - before.wallet.buttons,
+            wins: totals(settled, 'wins') - totals(before, 'wins'), losses: totals(settled, 'losses') - totals(before, 'losses') };
+        }
         response.selectorPage =
           input.action === 'snowmen-page' && outcome === 'ok' ? Number(input.quantity) : 0;
         response.secretCharacters = await query(
@@ -773,6 +806,7 @@ function createStore({
             }
           );
         }
+        await query('DELETE FROM WinterCampaignPending WHERE id=$id AND guildId=$guild AND userId=$user', { ...identity, id: input.id });
         await beforeCommit({ input, response, transaction });
         if (response.run) response.counts = await getCounts(response.run.run);
         if (response.export) {
@@ -870,6 +904,6 @@ function createStore({
       })
     );
   }
-  return { initialize, execute, due, claimReport, delivered, recordTiming };
+  return { initialize, execute: require('./catch-up').wrap({ sequelize, initialize, execute, clock }), due, claimReport, delivered, recordTiming };
 }
 module.exports = { createStore, summary, difference };

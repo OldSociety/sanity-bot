@@ -20,7 +20,7 @@ test('bookmark and shared Gym model: STR1 + 5 Sweat buys precisely STR2 and STR3
   M.action(s, 'train-strength'); assert.equal(s.strength, 3); assert.equal(s.wallet.sweat, 0);
   M.action(s, 'train'); assert.equal(s.wallet.sweat, 0);
   M.change(s, 'sweat', 10000, 'fixture'); s.strength = 25; s.accuracy = 1;
-  const before = s.wallet.sweat; M.action(s, 'train-strength'); assert.equal(before - s.wallet.sweat, 27);
+  const before = s.wallet.sweat; M.action(s, 'train-strength'); assert.equal(before - s.wallet.sweat, 26);
 });
 test('Hendrix introduction has exactly one button through two distinct Strength purchases', () => {
   const s = M.fresh('chapter1'); s.gymUnlocked = true; M.action(s, 'train');
@@ -324,10 +324,10 @@ test('25lb lift appears on the next Gym visit after STR3 and requires sufficient
   M.action(s, 'train'); const lift = controls('train').find(b => b.data.custom_id.includes(':lift:')); assert(lift); assert(!lift.data.disabled);
   assert.equal(M.action(s, 'lift'), "Those scrawny arms can't lift this!"); assert(!s.ironMaterial);
   s.strength = 25; M.action(s, 'lift'); assert(s.ironMaterial); assert.equal(controls('lift').find(b => b.data.custom_id.includes(':lift:')).data.label, '50 lbs');
-  assert.throws(() => M.action(s, 'train-defense'), /Lift 50/);
+  assert.throws(() => M.action(s, 'train-defense'), /Not enough sweat/); // STR25 now unlocks Endurance.
   assert.equal(M.action(s, 'lift'), "Those scrawny arms can't lift this!");
   s.strength = 50; assert.match(M.action(s, 'lift'), /Endurance training unlocked/);
-  assert(!controls('lift').some(b => b.data.custom_id.includes(':lift:')));
+  assert.equal(controls('lift').find(b => b.data.custom_id.includes(':lift:')).data.label, '75 lbs');
   assert(controls('lift').some(b => b.data.custom_id.includes(':train-defense:')));
   M.change(s, 'sweat', 100, 'fixture'); M.action(s, 'train-defense'); assert.equal(s.defense, 1);
 });

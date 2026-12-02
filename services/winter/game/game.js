@@ -1,6 +1,8 @@
 // Current development Winter game. Purchases, combat, resources and progression.
 const { createHash } = require('node:crypto');
-const rules = require('../../../config/winter/game/balance.json');
+const baseRules = require('../../../config/winter/game/balance.json');
+const campaign = require('./campaign');
+const rules = { ...baseRules, snowmen: [...baseRules.snowmen.filter((r) => r.tier <= 4), ...campaign.config.snowmen] };
 const settings = require('../../../config/winter/game/settings.json');
 const bookmarks = require('../../../config/winter/testing/bookmarks.json');
 const emporium = require('../../../config/winter/game/emporium.json');
@@ -26,7 +28,8 @@ const fingerprint = createHash('sha256')
       emporium,
       s4,
       brown: brown.identity,
-      ammunitionCurrency: 'snow'
+      ammunitionCurrency: 'snow',
+      campaign: campaign.config
     })
   )
   .digest('hex');
@@ -53,9 +56,11 @@ const beforeFlowAuditFingerprint =
 const beforeSnowAmmoFingerprint =
   'f5189d22b7fc40318e950a63f95994928e7162ae6638ee74132abe8706ce58ad';
 function upgradeOpeningBalance(s) {
-  if (s.fingerprint === fingerprint) return false;
+  if (s.fingerprint === fingerprint) { campaign.ensure(s); return false; }
+  const beforeCampaignFingerprint = '6447fcc38e437795f013fb6b3c15eb4606fa6bac5374046f066c086a5e939bf9';
   if (
     ![
+      beforeCampaignFingerprint,
       previousFingerprint,
       openingFingerprint,
       reducedFingerprint,
@@ -110,7 +115,9 @@ function upgradeOpeningBalance(s) {
   if (s.fingerprint === earlyJacketFingerprint)
     record('s3-price-2026-11-02', s3PriceFingerprint, s.enemyHp);
   record(
-    s.fingerprint === beforeSnowAmmoFingerprint
+    s.fingerprint === beforeCampaignFingerprint
+      ? 'idle-campaign-2026-11-26'
+      : s.fingerprint === beforeSnowAmmoFingerprint
       ? 'snow-ammunition-2026-11-03'
       : s.fingerprint === beforeFlowAuditFingerprint
       ? 'chapter-two-flow-2026-11-03'
@@ -132,6 +139,9 @@ function upgradeOpeningBalance(s) {
     fingerprint,
     s.enemyHp
   );
+  campaign.ensure(s);
+  const expectedPaid = ['strength', 'accuracy', 'defense', 'special'].reduce((sum, k) => sum + campaign.costTo(s[k] || 0), 0) - 1;
+  if ((s.ledger.sources['training:sweat:spent'] || 0) > Math.max(0, expectedPaid)) campaign.ensure(s).trainingUpgradePending = true;
   return true;
 }
 function change(s, resource, amount, source) {
@@ -186,6 +196,8 @@ function fresh(bookmark = 'chapter0', seed = 1) {
       buttonRng: (seed ^ 0x9e3779b9) >>> 0 || 1
     });
     s.tiers[1].wins = s.tiers[2].wins = 100;
+    delete s.campaign.initialized;
+    campaign.ensure(s);
     s.enemyHp = enemy(s).hp;
     s.milestones = {};
     validate(s);
@@ -193,7 +205,7 @@ function fresh(bookmark = 'chapter0', seed = 1) {
   }
   if (bookmark === 'iron') {
     const saved = bookmarks.iron;
-    const currentBalanceHash = createHash('sha256').update(JSON.stringify(rules)).digest('hex');
+    const currentBalanceHash = createHash('sha256').update(JSON.stringify(baseRules)).digest('hex');
     if (![currentBalanceHash, previousBalanceHash].includes(saved.balanceHash))
       throw Error('Iron bookmark requires regeneration for these balance inputs.');
     const s = structuredClone(saved.state),
@@ -290,6 +302,7 @@ function fresh(bookmark = 'chapter0', seed = 1) {
       train(s, 'strength');
     }
   }
+  campaign.ensure(s);
   return s;
 }
 function rng(s) {
@@ -301,9 +314,10 @@ function rng(s) {
   return s.rng / 4294967296;
 }
 function rate(s) {
-  return [1, 6, rules.stoneRate, rules.ironRate, rules.goldenRate][s.tier];
+  return [1, 6, rules.stoneRate, rules.ironRate, rules.goldenRate, ...campaign.config.shovels.map((r) => r.rate)][s.tier];
 }
 function enemy(s) {
+  if (s.trial) { const p = campaign.character(s, s.trial.id); return { hp: p.hp, damage: p.damage, sweat: 0 }; }
   const row = rules.snowmen[s.target - 1];
   return {
     hp: hpAtDefeats(row, s.tiers[s.target].wins),
@@ -313,6 +327,7 @@ function enemy(s) {
 }
 function accrue(s, at) {
   const elapsed = at - s.now;
+  campaign.accrue(s, elapsed, context);
   brown.accrue(s, elapsed);
   const snow = elapsed * rate(s) + s.snowRemainder;
   change(s, 'snow', Math.floor(snow / 1000), 'gathering');
@@ -325,6 +340,8 @@ function accrue(s, at) {
   s.now = at;
 }
 function maxHp(s) {
+  if (s.campaign?.graveward) return campaign.config.coats.find(c => c.id === 'graveward').maxHp;
+  if (s.campaign?.expedition) return campaign.config.coats.find(c => c.id === 'expedition').maxHp;
   return (
     rules.playerHp +
     (s.jacketOwned ? emporium.jacketBonusHp : 0) +
@@ -337,7 +354,11 @@ function reset(s) {
   s.nextEnemyAt = s.now + rules.enemyIntervalMs;
 }
 function resolveFight(s) {
-  const record = s.tiers[s.target];
+  const record = s.trial ? s.trial.record : s.tiers[s.target];
+  if (s.trial && (s.enemyHp < rules.defeatBelowHp || s.playerHp < rules.defeatBelowHp)) {
+    campaign.finishTrial(s, s.enemyHp < rules.defeatBelowHp, context);
+    return true;
+  }
   // Resolve outgoing damage first: simultaneous knockouts belong to the player.
   if (s.enemyHp < rules.defeatBelowHp) {
     if (s.lastPlayerAttack) s.lastPlayerAttack.victory = true;
@@ -354,6 +375,10 @@ function resolveFight(s) {
     } else if (eligible) change(s, 'sweat', reward, 'combat');
     milestone(s, `firstWinS${s.target}`);
     if (record.wins === 100) milestone(s, `clearS${s.target}`);
+    if (s.target === 10 && record.wins === 100) {
+      campaign.award(s, 'story'); campaign.milestones(s);
+      s.active = false;
+    }
     if (
       s.liveRules &&
       s.target === 1 &&
@@ -393,7 +418,8 @@ function startCombat(s) {
   );
   s.nextEnemyAt = s.now + rules.enemyIntervalMs;
 }
-function settle(s, at) {
+function settle(s, at, { maxEvents = Infinity, maxCpuMs = Infinity } = {}) {
+  const deadline = Number.isFinite(maxCpuMs) ? performance.now() + maxCpuMs : Infinity;
   if (!Number.isSafeInteger(at) || at < s.now)
     throw Error('Invalid time or incompatible saved rules.');
   upgradeOpeningBalance(s);
@@ -405,17 +431,20 @@ function settle(s, at) {
   // Resolve a previously saved fractional remainder before another attack.
   if (s.active && s.owned[1] && (s.chapter < 2 || chapterTwo(s))) resolveFight(s);
   // Four-hour chunks bound each processing segment, never the recoverable absence.
+  let processedEvents = 0;
   while (s.now < at) {
     const end = Math.min(at, s.now + settings.chunkMs);
     if (s.active && s.owned[1] && (s.chapter < 2 || chapterTwo(s)))
       while (Math.min(s.nextPlayerAt, s.nextEnemyAt) <= end) {
         accrue(s, Math.min(s.nextPlayerAt, s.nextEnemyAt));
-        const record = s.tiers[s.target];
+        const record = s.trial ? s.trial.record : s.tiers[s.target];
         if (s.nextPlayerAt <= s.nextEnemyAt) {
           s.nextPlayerAt += rules.playerIntervalMs;
+          campaign.restock(s, context);
           let type = s.equipped;
           if (type !== 'regular' && !ammoAvailable(s, type)) type = 'regular';
-          const ammoCost = type === 'red' && s.fireFlowerOwned ? emporium.fireFlowerAmmo : 1;
+          const ammo = campaign.ammo(s, type, rules, emporium);
+          const ammoCost = ammo?.units || 1;
           if (type === 'regular' && !s.wallet.regular && s.wallet.snow < rules.regularSnowCost) {
             if (s.liveRules)
               s.lastPlayerAttack = {
@@ -430,11 +459,12 @@ function settle(s, at) {
           if (type === 'regular' && !s.wallet.regular)
             change(s, 'snow', -rules.regularSnowCost, 'regular-attack');
           else if (type === 'brown') brown.spend(s);
-          else change(s, type, -ammoCost, 'attack');
+          else change(s, ammo?.resource || type, -ammoCost, 'attack');
+          s.lastAttackAt = s.now;
           if (s.liveRules && type !== 'regular' && !ammoAvailable(s, type)) s.equipped = 'regular';
           record.attacks++;
           record[type] = (record[type] || 0) + ammoCost;
-          if (chapterTwo(s) && s.target >= rules.buttonMinimumTier) {
+          if (!s.trial && chapterTwo(s) && s.target >= rules.buttonMinimumTier) {
             let x = s.buttonRng;
             x ^= x << 13;
             x ^= x >>> 17;
@@ -461,17 +491,14 @@ function settle(s, at) {
             : rules.playerAccuracy + s.accuracy * rules.accuracyPerLevel;
           if (rng(s) < accuracy) {
             record.hits++;
-            const immune =
-              chapterTwo(s) && s.target === 4 && !(type === 'red' && s.fireFlowerOwned);
+            const immune = !campaign.allowed(s, type);
             const damage = immune
               ? 0
               : ['regular', 'brown'].includes(type)
               ? rules.regularDamage *
                 (1 + rules.strengthPerLevel * s.strength) *
                 (type === 'brown' ? brown.damageMultiplier : 1)
-              : type === 'red'
-              ? rules.redDamage * (s.fireFlowerOwned ? emporium.fireFlowerMultiplier : 1)
-              : rules.iceDamage;
+              : (ammo?.damage ?? rules.iceDamage) * (1 + 0.01 * s.special);
             if (feedback) {
               feedback.outcome = 'hit';
               feedback.damage = Math.min(s.enemyHp, damage);
@@ -498,11 +525,17 @@ function settle(s, at) {
             record.enemyHits++;
             s.playerHp = Math.max(0, s.playerHp - damage);
             resolveFight(s);
+            if (!s.active) break;
           }
+        }
+        processedEvents++;
+        if ((processedEvents >= maxEvents || (deadline !== Infinity && processedEvents % 128 === 0 && performance.now() >= deadline)) && Math.min(s.nextPlayerAt, s.nextEnemyAt) > s.now) {
+          campaign.milestones(s); validate(s); return s;
         }
       }
     accrue(s, end);
   }
+  campaign.milestones(s);
   validate(s);
   return s;
 }
@@ -524,12 +557,13 @@ function prepareLesson(s) {
   }
 }
 function train(s, skill) {
-  if (!s.gymEntered || !['strength', 'accuracy', 'defense'].includes(skill))
+  if (!s.gymEntered || !['strength', 'accuracy', 'defense', 'special'].includes(skill))
     throw Error('Visit the Gym first.');
   if (skill === 'accuracy' && s.strength < 25) throw Error('Accuracy opens at STR25.');
-  if (skill === 'defense' && !s.lift50Completed) throw Error('Lift 50 lbs to unlock Endurance.');
+  if (skill === 'defense' && s.strength < 25) throw Error('Endurance opens at STR25.');
+  if (skill === 'special' && (s.strength < 25 || s.accuracy < 25 || s.defense < 25)) throw Error('Special opens at STR25 / ACC25 / DEF25.');
   if (s[skill] >= rules.statCap) throw Error('This stat is at its test cap.');
-  const cost = s.strength + s.accuracy + s.defense + s.special + 1;
+  const cost = s[skill] + 1;
   change(s, 'sweat', -cost, 'training');
   s[skill]++;
   if (s.strength >= 3 && s.gymLessonReserve !== undefined) {
@@ -550,10 +584,7 @@ function amount(s, q, resource, cost) {
 function ammoAvailable(s, type) {
   if (type === 'regular') return s.wallet.regular > 0 || s.wallet.snow >= rules.regularSnowCost;
   if (type === 'brown') return s.tier >= 3 && (s.brown?.inventory || 0) > 0;
-  return Boolean(
-    (type === 'red' ? s.redRecipe : type === 'ice' ? s.iceRecipe : false) &&
-      s.wallet[type] >= (type === 'red' && s.fireFlowerOwned ? emporium.fireFlowerAmmo : 1)
-  );
+  return campaign.available(s, type, rules, emporium);
 }
 function requireThat(condition, message) {
   if (!condition) throw Error(message);
@@ -587,6 +618,7 @@ function action(
   if (name.startsWith('garden-')) {
     requireThat(s.soupKitchenOwned, 'Support the Soup Kitchen at the Emporium to visit the Pond.');
     const message = require('./pond').act(s, name, q);
+    campaign.milestones(s);
     validate(s);
     return message;
   }
@@ -634,6 +666,10 @@ function action(
       ['emporium', 'buy-jacket'].includes(name),
       'Meet Azule and collect your free jacket to continue.'
     );
+  if (s.trial && ['throw', 'select-s1', 'select-s2', 'select-s3', 'select-s4'].includes(name))
+    throw Error('Leave the character trial to resume your snowman fight.');
+  const extended = campaign.action(s, name, q, context);
+  if (extended.handled) { campaign.milestones(s); validate(s); return extended.message; }
   if (name === 'shop-help') {
     requireThat(
       !s.dummyHp && !s.wooden,
@@ -648,6 +684,10 @@ function action(
       s.diamondGiftPending = false;
       s.spicyUnlockPending = false;
       if (s.tutorialStage === 'stone') s.stoneShopVisited = true;
+    }
+    if (s.redRecipe && !s.spicyShopGiftClaimed) {
+      change(s, 'red', 10, 'requia-spicy-gift'); s.spicyShopGiftClaimed = true;
+      return "Looks like you unlocked a new type of weapon. I really shouldn't but here's a few on the house.";
     }
   } else if (name === 'beg') {
     requireThat(
@@ -802,6 +842,7 @@ function action(
     validate(s);
     return 'Chapter 0 complete. Use `/snow shop` to stock up, or `/snow throw` to return to the fight.';
   } else if (name === 'buy-s2' || name === 'buy-s3') {
+    requireThat(!s.trial || name !== 'buy-s3', 'Leave the character trial before advancing to S3.');
     const t = name === 'buy-s2' ? 2 : 3;
     requireThat(!s.owned[t], 'This snowman is already owned.');
     requireThat(
@@ -871,9 +912,9 @@ function action(
   } else if (name.startsWith('equip-')) {
     const type = name.slice(6);
     requireThat(
-      ['regular', 'red', 'ice', 'brown'].includes(type) &&
+      ['regular', 'red', 'ice', 'brown', ...Object.keys(campaign.config.ammo)].includes(type) &&
         (type === 'regular' ||
-          (type === 'brown' ? s.tier >= 3 : type === 'red' ? s.redRecipe : s.iceRecipe)),
+          (type === 'brown' ? s.tier >= 3 : campaign.ammo(s, type, rules, emporium)?.unlocked)),
       'This ammunition is not unlocked.'
     );
     requireThat(
@@ -887,6 +928,8 @@ function action(
   ) {
     if (s.liveRules) s.roughIntroPending = false;
     if (s.owned[1]) {
+      requireThat(!s.trial, 'Leave the character trial first.');
+      requireThat(!s.campaign?.awards.story || s.campaign.farming, 'The story is complete. Use Finale to choose optional farming.');
       if (name.startsWith('select-')) {
         const t = Number(name.slice(8)),
           config = rules.snowmen.find((r) => r.tier === t);
@@ -916,7 +959,7 @@ function action(
       s.gymLiftRevealed = true;
       s.gymVisits = (s.gymVisits || 0) + 1;
     }
-  } else if (['train-strength', 'train-accuracy', 'train-defense'].includes(name))
+  } else if (['train-strength', 'train-accuracy', 'train-defense', 'train-special'].includes(name))
     train(s, name.slice(6));
   else if (name === 'buy-jacket') {
     requireThat(
@@ -973,6 +1016,12 @@ function action(
     milestone(s, 'goldenShovel');
     return `Golden Shovel purchased. Snow production is now ${rules.goldenRate} per second.`;
   } else if (name === 'lift') {
+    if (s.lift50Completed) {
+      const level = s.lift75Completed ? 100 : 75;
+      requireThat(!s.lift100Completed && s.strength >= level, `Requires STR${level}, or every weight is already lifted.`);
+      s[`lift${level}Completed`] = true;
+      return `You lifted ${level} lbs! Visit Characters for Hendrix's mastery path.`;
+    }
     requireThat(
       s.gymEntered && s.strength >= 3 && !s.lift50Completed,
       'Complete your Gym lessons first, or you already lifted this weight.'
@@ -1003,6 +1052,7 @@ function action(
   return null;
 }
 function validate(s) {
+  campaign.validate(s);
   brown.validate(s);
   for (const [resource, value] of Object.entries(s.wallet)) {
     const total = value + (resource === 'sweat' ? s.gymLessonReserve || 0 : 0);
@@ -1033,7 +1083,9 @@ function validate(s) {
     throw Error('Combat checkpoint is overdue.');
   return true;
 }
+const context = { rules, emporium, change, rate, maxHp, reset, startCombat };
 module.exports = {
+  campaign,
   fresh,
   settle,
   action,

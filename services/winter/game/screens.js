@@ -41,8 +41,8 @@ function diagnosticEmbed(run, counts = []) {
       { name: 'Current balances', value: amounts(run.balances), inline: true },
       {
         name: 'Progress',
-        value: `Chapter ${run.chapter} · STR${run.strength} · ACC${run.accuracy}\n${
-          ['Hands', 'Wooden', 'Stone', 'Iron'][run.tier]
+        value: `Chapter ${run.chapter} · STR${run.strength} · ACC${run.accuracy} · END${run.defense || 0} · SPC${run.special || 0}\n${
+          ['Hands', 'Wooden', 'Stone', 'Iron', 'Golden', 'Diamond', 'Necro'][run.tier]
         } shovel\n${Object.entries(run.tiers)
           .map(([t, r]) => `S${t}: ${r.wins} wins / ${r.losses} losses / ${r.attacks} attacks`)
           .join('\n')}`
@@ -70,11 +70,13 @@ function diagnosticEmbed(run, counts = []) {
     });
 }
 function viewFor(action) {
+  const extended = require('./campaign-screen').viewFor(action);
+  if (extended) return extended;
   if (['snowmen', 'snowmen-page'].includes(action)) return 'snowmen';
   if (isAdminAction(action)) return action === 'restart' ? 'restart' : 'admin';
   if (action?.startsWith('garden-')) return 'garden';
   if (
-    ['throw', 'attack', 'attack-spicy', 'craft'].includes(action) ||
+    ['throw', 'attack', 'attack-spicy', 'craft', 'trial-leave'].includes(action) ||
     /^select-s(?:[1-9]|10)$/.test(action) ||
     action?.startsWith('equip-') ||
     action?.startsWith('quick-buy-')
@@ -102,7 +104,7 @@ function viewFor(action) {
   if (['kitchen', 'pepper', 'mix', 'ingredient', 'recipe-cancel'].includes(action))
     return 'kitchen';
   if (
-    ['gym', 'train', 'train-strength', 'train-accuracy', 'train-defense', 'lift'].includes(action)
+    ['gym', 'train', 'train-strength', 'train-accuracy', 'train-defense', 'train-special', 'lift'].includes(action)
   )
     return 'train';
   if (
@@ -139,6 +141,10 @@ function pathHint(s, known) {
 }
 function screen(receipt, userId, diagnostic = false) {
   if (!diagnostic && receipt.displayAction) receipt = { ...receipt, action: receipt.displayAction };
+  if (!diagnostic) {
+    const extended = require('./campaign-screen').render(receipt, userId, M);
+    if (extended) return extended;
+  }
   const s = receipt.state,
     run = receipt.run,
     rows = [];
@@ -387,14 +393,14 @@ function screen(receipt, userId, diagnostic = false) {
     } else if (
       ['train', 'train-strength', 'train-accuracy', 'train-defense', 'lift'].includes(view)
     ) {
-      const cost = s.strength + s.accuracy + s.defense + s.special + 1;
+      const cost = s.strength + 1;
       embed.addFields({
         name: 'Hendrix’s Gym',
         value: !s.gymUnlocked
           ? 'Return after your first defeat.'
           : !s.gymEntered
           ? 'Enter the Gym to begin your lessons.'
-          : `Next training purchase: ${cost} Sweat. STR${s.strength}${
+          : `Training costs the selected stat's next level. STR${s.strength}${
               s.strength >= 25 ? ` / ACC${s.accuracy}` : ''
             }.\n${
               s.ironMaterial
@@ -414,23 +420,25 @@ function screen(receipt, userId, diagnostic = false) {
           controls.push(
             button(
               'train-accuracy',
-              `Accuracy · ${s.accuracy >= 100 ? 'MAX' : `${cost}💦`}`,
-              s.wallet.sweat < cost || s.accuracy >= 100
+              `Accuracy · ${s.accuracy >= 100 ? 'MAX' : `${s.accuracy + 1}💦`}`,
+              s.wallet.sweat < s.accuracy + 1 || s.accuracy >= 100
             ).setEmoji('🎯')
           );
-        if (s.lift50Completed)
+        if (s.strength >= 25)
           controls.push(
             button(
               'train-defense',
-              `Endurance · ${s.defense >= 100 ? 'MAX' : `${cost}💦`}`,
-              s.wallet.sweat < cost || s.defense >= 100
+              `Endurance · ${s.defense >= 100 ? 'MAX' : `${s.defense + 1}💦`}`,
+              s.wallet.sweat < s.defense + 1 || s.defense >= 100
             ).setEmoji('🛡️')
           );
+        if (s.strength >= 25 && s.accuracy >= 25 && s.defense >= 25)
+          controls.push(button('train-special', `Special · ${s.special >= 100 ? 'MAX' : `${s.special + 1}💦`}`, s.special >= 100 || s.wallet.sweat < s.special + 1));
         if (
           (s.gymLiftRevealed || (s.gymLiftRevealed === undefined && s.strength > 3)) &&
-          !s.lift50Completed
+          !s.lift100Completed
         )
-          controls.push(button('lift', s.ironMaterial ? '50 lbs' : '25 lbs').setEmoji('🏋️'));
+          controls.push(button('lift', !s.ironMaterial ? '25 lbs' : !s.lift50Completed ? '50 lbs' : !s.lift75Completed ? '75 lbs' : '100 lbs').setEmoji('🏋️'));
         row(...controls);
         if (s.strength === 3 && !s.gymLiftRevealed)
           embed.addFields({
@@ -593,11 +601,12 @@ function screen(receipt, userId, diagnostic = false) {
     });
   const embeds = [embed];
   if (diagnostic && run) embeds.push(diagnosticEmbed(run, receipt.counts));
-  return require('./screen-style').restore(
+  const restored = require('./screen-style').restore(
     receipt,
     userId,
     { content: '', embeds, components: rows, allowedMentions: { parse: [] } },
     view
   );
+  return require('./campaign-screen').enhance(restored, receipt, userId, M, view);
 }
 module.exports = { screen, diagnosticEmbed, viewFor };

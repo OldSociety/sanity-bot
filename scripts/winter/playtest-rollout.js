@@ -61,7 +61,7 @@ async function main() {
     const activationFile = path.join(root, 'artifacts/arena-versions/activations.jsonl');
     const last = fs.readFileSync(activationFile, 'utf8').trim().split(/\r?\n/).map(x => JSON.parse(x)).filter(x => x.environment === 'development').at(-1);
     if (!last || candidate.buildHash !== last.buildHash || candidate.rulesHash !== last.rulesetHash) throw Error('Starting development would activate unrelated Arena changes.');
-    const protectedFiles = ['app.js', ...['commands', 'Events', 'handlers', 'services', 'config/arena', 'config/commands', 'config/runtime', 'config/winter', 'artifacts/arena-versions'].flatMap(f => files(path.join(root, f)).map(p => path.relative(root, p)))];
+    const protectedFiles = ['app.js', ...['commands', 'Events', 'handlers', 'services', 'config/arena', 'config/commands', 'config/runtime', 'config/winter', 'assets/badges/Winter', 'assets/characters/Winter', 'artifacts/arena-versions'].flatMap(f => files(path.join(root, f)).map(p => path.relative(root, p)))];
     const hashes = Object.fromEntries(protectedFiles.map(file => [file, hash(fs.readFileSync(path.join(root, file)))]));
     const before = await snapshot(path.join(root, 'config/dev.sqlite'));
     const backup = path.join(root, `config/backups/winter-chapter1-${Date.now()}-stopped`); fs.mkdirSync(backup);

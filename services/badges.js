@@ -3,6 +3,14 @@ const { serialize } = require('./spooky/economy')
 const catalog = require('../config/badges/badges.json')
 const badges = Object.freeze(catalog.badges.map(item => Object.freeze({ ...item, id: `${catalog.collectionId}:${item.characterId}` })))
 const profileCatalog = Object.freeze([...badges,
+  ...require('../config/winter/game/campaign.json').characters.map(character => Object.freeze({
+    id: `winter-2026:${character.id}`, characterId: character.id, name: character.name,
+    imageCollection: 'Winter', imageAsset: character.asset
+  })),
+  ...['golden', 'story', 'full-roster', 'kitchen50', 'kitchen100'].map(id => Object.freeze({
+    id: `winter-2026:${id}`, characterId: id, name: ({golden:'Golden Shovel',story:'Winter War Complete','full-roster':'Four Winter Companions',kitchen50:'Soup Kitchen Supporter',kitchen100:'Soup Kitchen Benefactor'})[id],
+    imageCollection: 'Winter', imageAsset: `WINTER_${({golden:'GOLDEN',story:'STORY','full-roster':'COLLECTION',kitchen50:'SOUP50',kitchen100:'SOUP100'})[id]}_BADGE.png`
+  })),
   ...require('../config/winter/snowball-fight.json').skins.map(character => Object.freeze({
     id: `snowball-fight:winter:${character.id}`, characterId: character.id, name: character.name,
     imageCollection: 'Winter', imageAsset: character.asset
@@ -62,7 +70,9 @@ async function badgeField(guild, userId, sequelize) {
   const service = createBadges({ sequelize })
   const [ownedIds, emojiMap] = await Promise.all([service.owned(guild.id, userId), guild.emojis.fetch()])
   const spookyIds = ownedIds.filter(id => id.startsWith('spooky-2026:'))
-  const winter = ownedIds.includes('winter-2026:hen') ? '\n\nWinter 2026 · 🏅 Hendrix' : ''
+  const winterCharacters = require('../config/winter/game/campaign.json').characters.filter(c => ownedIds.includes(`winter-2026:${c.id}`)).map(c => c.name)
+  const winterMilestones = profileCatalog.filter(b => b.id.startsWith('winter-2026:') && ['golden','story','full-roster','kitchen50','kitchen100'].includes(b.characterId) && ownedIds.includes(b.id)).map(b => b.name)
+  const winter = winterCharacters.length || winterMilestones.length ? `\n\nWinter 2026 · ${[winterCharacters.length ? `${winterCharacters.join(', ')} (${winterCharacters.length}/4)` : '', ...winterMilestones].filter(Boolean).join(' · ')}` : ''
   const classics = require('../config/winter/snowball-fight.json').skins
     .filter(character => ownedIds.includes(`snowball-fight:winter:${character.id}`)).map(character => character.name)
   const snowball = classics.length ? `\n\nSnowball Fight Winter Wars · ${classics.join(', ')} (${classics.length}/4)` : ''

@@ -1,5 +1,5 @@
 {
-  "enabled": true,
+  "enabled": false,
   "guildId": "684459745167671453",
   "pvp": {
     "accuracyMinimum": 20

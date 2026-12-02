@@ -15,6 +15,12 @@ const data = new SlashCommandBuilder()
     .addSubcommand(option => option.setName('status').setDescription('View your winter resources and production.'))
     .addSubcommand(option => option.setName('diamonds').setDescription('Open the Diamond Press.'))
     .addSubcommand(option => option.setName('shop').setDescription('Visit Requia’s Winter Shop.'))
+if (process.env.NODE_ENV !== 'production') {
+    data.addSubcommand(option=>option.setName('characters').setDescription('Follow the four Winter character unlock paths.'))
+    .addSubcommand(option=>option.setName('expedition').setDescription('Buy late recipes, shovels and expedition equipment.'))
+    .addSubcommand(option=>option.setName('supplies').setDescription('Choose ammunition and an optional idle supply plan.'))
+    .addSubcommand(option=>option.setName('finale').setDescription('Review your Winter story and collection ending.'))
+}
 if (process.env.NODE_ENV === 'development') data.addSubcommand(option => option
   .setName('diagnostic').setDescription('Development admin: speed up your Winter profile and report progress.')
   .addStringOption(o => o.setName('mode').setDescription('Start, inspect or stop diagnostics.').setRequired(true)
